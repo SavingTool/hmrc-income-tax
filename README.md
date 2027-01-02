@@ -4,37 +4,29 @@ An ultra-fast, tiny TypeScript implementation of common UK Income Tax & National
 
 This library supports both employee and employer-side payroll calculations, making it suitable for building payroll tools, salary calculators, and HR/finance applications. It makes it easy to calculate:
 
-**Employee**
-- Personal Allowance
-- Income Tax
-- Employee National Insurance Contributions (Class 1, all category letters; defaults to Category A)
-- Self-employed National Insurance Contributions (Class 2, Class 3 voluntary, and Class 4)
-- Student Loan Repayments (Plans 1, 2, 4, 5 or postgrad)
-- Pension annual allowance, including pension tapering
-- Dividend Tax
+| Side     | Calculation                                         | Function                                                                                                                                                                                                                  | Notes                                        |
+| -------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Employee | Personal Allowance                                  | [`calculatePersonalAllowance`](#calculatepersonalallowance)                                                                                                                                                               |                                              |
+| Employee | Income Tax                                          | [`calculateIncomeTax`](#calculateincometax)                                                                                                                                                                               | Includes cumulative PAYE mode                |
+| Employee | Employee National Insurance (Class 1)               | [`calculateEmployeeNationalInsurance`](#calculateemployeenationalinsurance)                                                                                                                                               | All category letters; defaults to Category A |
+| Employee | Self-employed National Insurance (Class 2, 3 and 4) | [`calculateClass2NationalInsurance`](#calculateclass2nationalinsurance), [`calculateClass3NationalInsurance`](#calculateclass3nationalinsurance), [`calculateClass4NationalInsurance`](#calculateclass4nationalinsurance) | Class 3 is voluntary                         |
+| Employee | Student Loan Repayments                             | [`calculateStudentLoanRepayments`](#calculatestudentloanrepayments)                                                                                                                                                       | Plans 1, 2, 4, 5 or postgrad                 |
+| Employee | Pension annual allowance                            | [`calculatePensionAnnualAllowance`](#calculatepensionannualallowance)                                                                                                                                                     | Including pension tapering                   |
+| Employee | Dividend Tax                                        | [`calculateDividendTax`](#calculatedividendtax)                                                                                                                                                                           |                                              |
+| Employer | Employer National Insurance (Class 1)               | [`calculateEmployerNationalInsurance`](#calculateemployernationalinsurance)                                                                                                                                               | All category letters; defaults to Category A |
+| Employer | Apprenticeship Levy                                 | [`calculateApprenticeshipLevy`](#calculateapprenticeshiplevy)                                                                                                                                                             |                                              |
+| Employer | Corporation Tax                                     | [`calculateCorporationTax`](#calculatecorporationtax)                                                                                                                                                                     | Including marginal relief                    |
+| Both     | Raw rate data (including VAT)                       | [`getHmrcRates`](#gethmrcrates)                                                                                                                                                                                           | VAT rates are provided as data only          |
 
-**Employer**
-- Employer National Insurance Contributions (Class 1, all category letters; defaults to Category A)
-- Apprenticeship Levy
-- Corporation Tax (including marginal relief)
+Multiple versions of the HMRC rates can be supported, although only the following years have been implemented:
 
-Rate data is also provided for VAT.
-
-Multiple versions of the HMRC rates can be supported, although only the follwing years have been implemented:
-
-England/NI/Wales:
-
-- 2026/27 (default)
-- 2025/26
-- 2024/25
-- 2023/24
-- 2022/23
-
-Scotland:
-
-- 2026/27 (default)
-- 2025/26
-- 2024/25
+| Tax year          | England/NI/Wales | Scotland |
+| ----------------- | ---------------- | -------- |
+| 2026/27 (default) | ✅               | ✅       |
+| 2025/26           | ✅               | ✅       |
+| 2024/25           | ✅               | ✅       |
+| 2023/24           | ✅               | ❌       |
+| 2022/23           | ✅               | ❌       |
 
 Works in all modern browsers and Node.js (LTS recommended).
 
@@ -44,9 +36,12 @@ Run: `yarn add @saving-tool/hmrc-income-tax` (or `npm install @saving-tool/hmrc-
 
 ## Usage
 
-`country` is an optional input for all APIs: `"England/NI/Wales" | "Scotland"`. If not provided, the default is `"England/NI/Wales"`.
+Common optional inputs:
 
-Note that `taxYear` is an optional input to select which tax year rates should be used (default is "2026/27").
+| Input     | Accepted values                                                 | Default              | Description                           |
+| --------- | --------------------------------------------------------------- | -------------------- | ------------------------------------- |
+| `country` | `"England/NI/Wales"` \| `"Scotland"`                            | `"England/NI/Wales"` | Which set of devolved rates to use    |
+| `taxYear` | `"2026/27"`, `"2025/26"`, `"2024/25"`, `"2023/24"`, `"2022/23"` | `"2026/27"`          | Which tax year's rates should be used |
 
 ### `calculatePersonalAllowance`
 
@@ -94,7 +89,8 @@ calculateIncomeTax({
 
 **Important**: In cumulative PAYE mode, the function returns the **tax due for that specific month only**, not the total cumulative tax. This represents what should be deducted from the current month's payslip.
 
-**Example 1**: £10,000 income in month 1, then £0 for rest of year
+<details>
+<summary><strong>Example 1</strong>: £10,000 income in month 1, then £0 for rest of year</summary>
 
 ```typescript
 // Month 1: £10,000 gross income
@@ -120,7 +116,10 @@ const month2Tax = calculateIncomeTax({
 // Returns: { total: 0, ... } - deduct £0 from month 2 payslip (no tax due this month)
 ```
 
-**Example 2**: Variable high income with personal allowance tapering
+</details>
+
+<details>
+<summary><strong>Example 2</strong>: Variable high income with personal allowance tapering</summary>
 
 ```typescript
 // Month 1: £60,000 gross income
@@ -145,6 +144,8 @@ const month6Tax = calculateIncomeTax({
 });
 // Returns: { total: 17391, ... } - deduct £17,391 from month 6 payslip
 ```
+
+</details>
 
 This cumulative mode implements HMRC PAYE rules where personal allowances are pro-rated monthly and handles high earner tapering, avoiding the over-taxation that occurs when simply annualizing variable monthly income.
 
@@ -179,22 +180,33 @@ NI is charged separately on each payslip, using thresholds for that pay period. 
 
 So the same salary gives a slightly different yearly NI total depending on how often it's paid. The difference is small (at most about £1 a year), but if you want the exact figure, tell the library how the person is paid:
 
-| The person is...                                          | Use                         |
-| --------------------------------------------------------- | --------------------------- |
-| Paid weekly (or you're not sure)                          | `"weekly"` (the default)    |
-| Paid monthly (most UK employees)                          | `"monthly"`                 |
-| A company director, or you want HMRC's annual thresholds | `"annual"`                  |
+| The person is...                                         | Use                      |
+| -------------------------------------------------------- | ------------------------ |
+| Paid weekly (or you're not sure)                         | `"weekly"` (the default) |
+| Paid monthly (most UK employees)                         | `"monthly"`              |
+| A company director, or you want HMRC's annual thresholds | `"annual"`               |
+
+<details>
+<summary>Example: <code>payFrequency</code></summary>
 
 ```typescript
 calculateEmployeeNationalInsurance({ grossAnnualIncome: 30_000 });
 // 1393.28 (weekly, the default)
 
-calculateEmployeeNationalInsurance({ grossAnnualIncome: 30_000, payFrequency: "monthly" });
+calculateEmployeeNationalInsurance({
+  grossAnnualIncome: 30_000,
+  payFrequency: "monthly",
+});
 // 1393.92
 
-calculateEmployeeNationalInsurance({ grossAnnualIncome: 30_000, payFrequency: "annual" });
+calculateEmployeeNationalInsurance({
+  grossAnnualIncome: 30_000,
+  payFrequency: "annual",
+});
 // 1394.40
 ```
+
+</details>
 
 This assumes the person is paid the same amount every pay period. `payFrequency` also works with `calculateEmployerNationalInsurance` and can be combined with `rateBasis`.
 
@@ -202,21 +214,39 @@ This assumes the person is paid the same amount every pay period. `payFrequency`
 
 Class 1 rates changed part-way through 2022/23 (the primary threshold rose on 6 July 2022, and the Health and Social Care Levy uplift was reversed on 6 November 2022) and 2023/24 (employee rates were cut on 6 January 2024). By default, a single set of rates is used for each of those years. `rateBasis` lets you choose instead:
 
-- `"blended"`: HMRC's whole-year rates (as published for company directors). These give the correct annual total for pay spread evenly across the year, e.g. 11.5% for 2023/24 (39 weeks at 12% and 13 weeks at 10%).
-- `{ date: "YYYY-MM-DD" }` (or a `Date`): the rates in force on that date, applied to the whole year. The date must be within the tax year (6 April to 5 April), otherwise an error is thrown.
+| `rateBasis`                            | Behaviour                                                                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"blended"`                            | HMRC's whole-year rates (as published for company directors). These give the correct annual total for pay spread evenly across the year, e.g. 11.5% for 2023/24 (39 weeks at 12% and 13 weeks at 10%). |
+| `{ date: "YYYY-MM-DD" }` (or a `Date`) | The rates in force on that date, applied to the whole year. The date must be within the tax year (6 April to 5 April), otherwise an error is thrown.                                                   |
 
 For other tax years, both options give the same result as the default. `rateBasis` is accepted by both `calculateEmployeeNationalInsurance` and `calculateEmployerNationalInsurance`.
 
+<details>
+<summary>Example: <code>rateBasis</code></summary>
+
 ```typescript
-calculateEmployeeNationalInsurance({ taxYear: "2023/24", grossAnnualIncome: 40_000 });
+calculateEmployeeNationalInsurance({
+  taxYear: "2023/24",
+  grossAnnualIncome: 40_000,
+});
 // 2741.60 (default: 10% all year)
 
-calculateEmployeeNationalInsurance({ taxYear: "2023/24", grossAnnualIncome: 40_000, rateBasis: "blended" });
+calculateEmployeeNationalInsurance({
+  taxYear: "2023/24",
+  grossAnnualIncome: 40_000,
+  rateBasis: "blended",
+});
 // 3152.84 (11.5% whole-year rate)
 
-calculateEmployeeNationalInsurance({ taxYear: "2023/24", grossAnnualIncome: 40_000, rateBasis: { date: "2023-06-01" } });
+calculateEmployeeNationalInsurance({
+  taxYear: "2023/24",
+  grossAnnualIncome: 40_000,
+  rateBasis: { date: "2023-06-01" },
+});
 // 3289.92 (12%, the rate in force before 6 January 2024)
 ```
+
+</details>
 
 Examples of common categories:
 
@@ -382,9 +412,11 @@ Tapering only applies when threshold income is over £200,000 and adjusted incom
 
 For employee pension contributions:
 
-- Use `employeeDcPensionContributions` for salary sacrifice contributions (post-2015 schemes\*)
-- Use `retrospectivePensionPaymentsTaxRelief` for salary sacrifice contributions (pre-2015 schemes\*)
-- Use `retrospectivePensionPaymentsTaxRelief` for personally paid or other relief-at-source contributions
+| Contribution type                         | Input to use                            |
+| ----------------------------------------- | --------------------------------------- |
+| Salary sacrifice (post-2015 schemes\*)    | `employeeDcPensionContributions`        |
+| Salary sacrifice (pre-2015 schemes\*)     | `retrospectivePensionPaymentsTaxRelief` |
+| Personally paid or other relief-at-source | `retrospectivePensionPaymentsTaxRelief` |
 
 \* The rules changed for salary sacrifice schemes set up on or after 9th July 2015
 
@@ -415,6 +447,9 @@ Note that this implementation does not yet support the following:
 - Paying into overseas pensions
 
 ## Examples (2026/27 HMRC Rates)
+
+<details>
+<summary><strong>Mark S.</strong>: £55,000 salary, salary sacrifice pension, Plan 1 student loan</summary>
 
 Mark S. of MDR earns £55,000. His employer contributes 6% to his pension, but also matches up to another 2%. Mark contributes 2% via salary sacrifice to get the matching. Therefore, Mark's taxable income is £53,900. He has £19,000 of outstanding student loan debt, and is on Plan 1.
 
@@ -467,6 +502,11 @@ const takeHome =
 // => 39421.00
 ```
 
+</details>
+
+<details>
+<summary><strong>Irv B.</strong>: £160,000 salary, no pension contributions, no student loan</summary>
+
 Irv B. of MDR earns £160,000. His employer contributes some amount to his pension, but he contributes nothing. He has no student loan.
 
 ```javascript
@@ -506,6 +546,8 @@ const takeHome = taxableAnnualIncome - total - nationalInsuranceContributions;
 // => 96586.68
 ```
 
+</details>
+
 It's important to understand that in most cases this library is expecting _taxable_ income (appropriate API naming aims to make this clear). Any salary sacrifice mechanisms should be applied before these calculations, and the appropriate taxable amount used when calling this library.
 
 ## Formatting and rounding output
@@ -513,6 +555,9 @@ It's important to understand that in most cases this library is expecting _taxab
 A formatter/rounder function is not included as to separate that concern from the raw tax calculations. Your application may want to apply it's own rounding and formatting logic.
 
 Example roll-your-own formatter using the `Intl` API (similar to what [SavingTool.co.uk](https://savingtool.co.uk) uses):
+
+<details>
+<summary>Example: <code>Intl</code> GBP formatter</summary>
 
 ```javascript
 const gbpFormatter = new Intl.NumberFormat("en-GB", {
@@ -528,3 +573,5 @@ export const roundAndFormatGbp = (amount: number) => {
   return formatGbp(Math.round(amount));
 };
 ```
+
+</details>
